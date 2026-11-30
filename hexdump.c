@@ -7,29 +7,38 @@
 
 #define BYTES_IN_LINES 16
 
-void hexdump(FILE *fptr) {
+void hexdump(FILE *fptr, size_t limit) {
     unsigned char buffer[BYTES_IN_LINES];
     size_t read_bytes;
     size_t offset = 0;
 
-    while ((read_bytes = fread(buffer, 1, BYTES_IN_LINES, fptr)) > 0) {
+    while(1) {
+        size_t request = BYTES_IN_LINES;
+        if(limit > 0) {
+            if(offset >= limit) break;
+            if(limit - offset < request) request = limit - offset;
+        }
+
+        read_bytes = fread(buffer, 1, request, fptr);
+        if(read_bytes == 0) break;
+
         printf("%08zx ", offset);
 
-        for (size_t i = 0; i < BYTES_IN_LINES; i++) {
-            if (i < read_bytes) {
+        for(size_t i = 0;i < BYTES_IN_LINES;i++) {
+            if(i < read_bytes) {
                 printf("%02X ", buffer[i]);
             } else {
                 printf("   ");
             }
 
-            if (i == 7) {
+            if(i == 7) {
                 printf(" ");
             }
         }
 
         printf("|");
-        for (size_t i = 0; i < read_bytes; i++) {
-            if (isprint(buffer[i])) {
+        for(size_t i = 0;i < read_bytes;i++) {
+            if(isprint(buffer[i])) {
                 printf("%c", buffer[i]);
             } else {
                 printf(".");
@@ -37,24 +46,39 @@ void hexdump(FILE *fptr) {
         }
 
         printf("|\n");
-        offset += read_bytes;
+
+        offset += read_bytes; 
     }
 
-    fprintf(stderr ,"Total byte : %zu\n", offset);
+    printf("Total byte : %zu\n", offset);
 }
 
 int main(int argc, char *argv[]) {
     FILE *fptr = NULL;
     const char *nama = NULL;
+    size_t limit = 0;
     int opt;
 
-    while ((opt = getopt(argc, argv, "f:")) != -1) {
+    while ((opt = getopt(argc, argv, "f:n:")) != -1) {
         switch (opt) {
         case 'f':
             if (nama != NULL) goto usage; 
 
             nama = optarg;
             break;
+        case 'n': {
+                char *end;
+                if(optarg[0] == '-') {
+                    fprintf(stderr, "Invalid byte count : %s\n", optarg);
+                    return EXIT_FAILURE;
+                }
+                limit = strtoul(optarg, &end, 10);
+                if(*end != '\0' || limit == 0) {
+                    fprintf(stderr, "Invalid byte count: %s\n", optarg);
+                    return EXIT_FAILURE;
+                }
+                break;
+            }
         default:
             goto usage;
         }
@@ -81,7 +105,7 @@ int main(int argc, char *argv[]) {
             return EXIT_FAILURE;
         }
     }
-    hexdump(fptr);
+    hexdump(fptr, limit);
 
     if(ferror(fptr)) perror("fread");
 
@@ -91,6 +115,6 @@ int main(int argc, char *argv[]) {
     return EXIT_SUCCESS;
 
 usage:
-    fprintf(stderr, "usage: %s -f [-f file | file | -]\n", argv[0]);
+    fprintf(stderr, "usage: %s [-n count] [-f file | file | -]\n", argv[0]);
     return EXIT_FAILURE;
 }
